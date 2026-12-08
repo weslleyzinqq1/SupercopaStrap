@@ -36,13 +36,13 @@ class SupercopaStrap(ctk.CTk):
         ctk.CTkLabel(brand,text="◉ SUPERCOPA",font=ctk.CTkFont("Segoe UI",21,"bold"),text_color=WHITE).pack(anchor="w")
         ctk.CTkLabel(brand,text="STRAP  /  PERFORMANCE TOOL",font=ctk.CTkFont("Segoe UI",9,"bold"),text_color=CYAN).pack(anchor="w",pady=(4,0))
         self.nav={}
-        for key,label,ico in [("dashboard","Visão geral","⌂"),("flags","Editor de FFlags","⚑"),("performance","Performance","◈"),("pcturbo","PC Turbo","⚡"),("textures","Texturas Roblox","▧"),("settings","Configurações","⚙")]:
+        for key,label,ico in [("dashboard","Visão geral","⌂"),("flags","Editor de FFlags","⚑"),("performance","Performance","◈"),("pcturbo","PC Turbo","⚡"),("textures","Texturas Roblox","▧"),("ping","Otimização de Ping","⌁"),("servers","Servidores RSS","◎"),("settings","Configurações","⚙")]:
             b=ctk.CTkButton(self.sidebar,text=f"{ico}    {label}",anchor="w",height=46,corner_radius=10,
               fg_color="transparent",hover_color=CARD2,text_color=MUTED,font=ctk.CTkFont("Segoe UI",11,"bold"),
               command=lambda k=key:self.show_page(k))
             b.pack(fill="x",padx=12,pady=4); self.nav[key]=b
         spacer=ctk.CTkFrame(self.sidebar,fg_color="transparent"); spacer.pack(fill="both",expand=True)
-        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.2.0",justify="left",
+        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.3.0",justify="left",
           text_color="#66728F",font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=22,pady=22)
         self.content=ctk.CTkFrame(self,fg_color=BG,corner_radius=0)
         self.content.grid(row=0,column=1,sticky="nsew",padx=0,pady=0)
@@ -75,14 +75,14 @@ class SupercopaStrap(ctk.CTk):
     def show_page(self,key):
         self.page=key
         labels={"dashboard":"DASHBOARD  /  OVERVIEW","flags":"TOOLS  /  FAST FLAG EDITOR",
-                "performance":"MONITORING  /  PERFORMANCE","pcturbo":"SYSTEM  /  PC TURBO","textures":"ROBLOX  /  TEXTURE CONTROL","settings":"SETTINGS  /  SAFETY"}
+                "performance":"MONITORING  /  PERFORMANCE","pcturbo":"SYSTEM  /  PC TURBO","textures":"ROBLOX  /  TEXTURE CONTROL","ping":"NETWORK  /  PING OPTIMIZER","servers":"RSS  /  PRIVATE SERVERS","settings":"SETTINGS  /  SAFETY"}
         self.crumb.configure(text=labels[key])
         for k,b in self.nav.items():
             b.configure(fg_color="#27213D" if k==key else "transparent",
                         text_color=WHITE if k==key else MUTED)
         self.clear()
         {"dashboard":self.dashboard,"flags":self.flags_page,
-         "performance":self.performance_page,"pcturbo":self.pc_turbo_page,"textures":self.textures_page,"settings":self.settings_page}[key]()
+         "performance":self.performance_page,"pcturbo":self.pc_turbo_page,"textures":self.textures_page,"ping":self.ping_page,"servers":self.servers_page,"settings":self.settings_page}[key]()
         self.refresh_status()
 
     def refresh_status(self):
@@ -278,8 +278,9 @@ class SupercopaStrap(ctk.CTk):
         hero.pack(fill="x",pady=(0,14))
         ctk.CTkLabel(hero,text="ULTRA LOW TEXTURES",text_color=CYAN,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=20,pady=(18,5))
         ctk.CTkLabel(hero,text="Reduz a qualidade de textura e efeitos gráficos que o cliente permite controlar. Não apaga os arquivos de textura do Roblox.",text_color=WHITE,wraplength=850,justify="left",font=ctk.CTkFont("Segoe UI",12)).pack(anchor="w",padx=20,pady=(0,14))
-        self.btn(hero,"ATIVAR ULTRA LOW",self.ultra_low_graphics_preset,True,210).pack(anchor="w",padx=20,pady=(0,10))
-        self.btn(hero,"APLICAR NO ROBLOX",self.apply_flags,False,210).pack(anchor="w",padx=20,pady=(0,18))
+        self.btn(hero,"ATIVAR TEXTURAS ULTRA LOW",lambda:self.toggle_textures(True),True,250).pack(anchor="w",padx=20,pady=(0,8))
+        self.btn(hero,"DESATIVAR TEXTURAS / RESTAURAR",lambda:self.toggle_textures(False),False,280).pack(anchor="w",padx=20,pady=(0,8))
+        self.btn(hero,"APLICAR PERFIL MANUAL",self.apply_flags,False,210).pack(anchor="w",padx=20,pady=(0,18))
         grid=ctk.CTkFrame(self.body,fg_color="transparent"); grid.pack(fill="x")
         grid.grid_columnconfigure((0,1),weight=1)
         items=[
@@ -409,6 +410,56 @@ class SupercopaStrap(ctk.CTk):
             messagebox.showinfo("Limpeza concluída",f"{count} arquivo(s) removido(s).\nEspaço liberado: {size/(1024**2):.1f} MB.")
         except Exception as exc:
             messagebox.showerror("Limpeza não realizada",str(exc))
+
+    def toggle_textures(self, enabled):
+        names={"DFFlagTextureQualityOverrideEnabled","DFIntTextureQualityOverride",
+               "FIntDebugForceMSAASamples","DFIntDebugFRMQualityLevelOverride",
+               "FIntFRMMaxGrassDistance","FIntFRMMinGrassDistance",
+               "FIntGrassMovementReducedMotionFactor"}
+        for flag in self.flags:
+            if flag["name"] in names:
+                flag["enabled"]=bool(enabled)
+        core.save_profile(self.flags)
+        try:
+            target=core.apply_flags(self.flags)
+            messagebox.showinfo("Texturas Roblox",
+                ("Texturas/qualidade baixa ATIVADAS." if enabled else "Perfil de texturas desativado e configurações removidas do arquivo local.")
+                + f"\\n\\nArquivo: {target}\\nReabra o Roblox.")
+        except Exception as exc:
+            messagebox.showwarning("Perfil salvo",f"Perfil atualizado, mas não aplicado: {exc}\\nFeche o Roblox e aplique novamente.")
+
+    def ping_page(self):
+        self.heading("Otimização de Ping","Atalho reversível para priorizar o Roblox. Não promete reduzir o ping do servidor.")
+        panel=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+        panel.pack(fill="x",pady=(0,14))
+        ctk.CTkLabel(panel,text="MODO DE REDE",text_color=CYAN,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=20,pady=(18,5))
+        ctk.CTkLabel(panel,text="ATIVAR: coloca Roblox em prioridade Acima do Normal. DESATIVAR: restaura a prioridade anterior. Também permite limpar o cache DNS manualmente; isso pode corrigir resolução de endereço, mas não reduz o ping durante uma partida já conectada.",text_color=WHITE,wraplength=850,justify="left").pack(anchor="w",padx=20,pady=(0,14))
+        self.btn(panel,"ATIVAR OTIMIZAÇÃO",lambda:self.run_action(core.set_roblox_priority,True),True,230).pack(anchor="w",padx=20,pady=(0,8))
+        self.btn(panel,"DESATIVAR / RESTAURAR",lambda:self.run_action(core.set_roblox_priority,False),False,230).pack(anchor="w",padx=20,pady=(0,8))
+        self.btn(panel,"LIMPAR CACHE DNS",lambda:self.run_action(core.run_maintenance,"flush_dns"),False,230).pack(anchor="w",padx=20,pady=(0,18))
+        ctk.CTkLabel(self.body,text="Importante: a latência depende da rota da operadora, Wi-Fi/cabo e região/servidor escolhido pelo próprio Roblox. O SupercopaStrap não altera sua rota nem força a região de um servidor.",text_color=MUTED,wraplength=900,justify="left").pack(anchor="w",pady=8)
+
+    def servers_page(self):
+        self.heading("Entrar em servidor RSS","Cole o link do seu servidor privado do Realistic Street Soccer e abra diretamente pelo Roblox.")
+        panel=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+        panel.pack(fill="x",pady=(0,14))
+        ctk.CTkLabel(panel,text="REGIÃO DESEJADA (REFERÊNCIA)",text_color=CYAN,font=ctk.CTkFont("Segoe UI",10,"bold")).pack(anchor="w",padx=20,pady=(18,5))
+        region=ctk.CTkOptionMenu(panel,values=["Automático","Brasil","Chile","Argentina","Estados Unidos","Canadá","México","Portugal","Espanha","França","Alemanha","Reino Unido","Japão","Singapura","Austrália"])
+        region.pack(anchor="w",padx=20,pady=(0,12))
+        ctk.CTkLabel(panel,text="LINK DO SERVIDOR PRIVADO",text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=20)
+        link=ctk.CTkEntry(panel,placeholder_text="https://www.roblox.com/share?code=... ou link privado do RSS",height=42)
+        link.pack(fill="x",padx=20,pady=(6,10))
+        def join():
+            url=link.get().strip()
+            import re, webbrowser
+            if not re.match(r"^https?://(www\.)?roblox\.com/",url,re.I):
+                messagebox.showerror("Link inválido","Cole um link HTTPS oficial do Roblox.",parent=self); return
+            if "14315258385" not in url and "privateServerLinkCode" not in url and "share" not in url.lower():
+                if not messagebox.askyesno("Confirmar link","Não consegui identificar um link de servidor privado RSS. Deseja abrir mesmo assim?"): return
+            webbrowser.open(url)
+            messagebox.showinfo("Abrindo Roblox",f"Abrindo o link. Região selecionada: {region.get()}.\\n\\nA região é apenas sua preferência: o Roblox define o servidor real e pode ignorá-la.")
+        self.btn(panel,"ENTRAR NO SERVIDOR  →",join,True,240).pack(anchor="w",padx=20,pady=(0,18))
+        ctk.CTkLabel(self.body,text="Sobre escolher país: o Roblox não oferece ao launcher um comando oficial para forçar Chile, Brasil ou outro datacenter ao entrar por link privado. Esta aba guarda a região desejada como referência, mas o link é quem determina a instância e a plataforma decide a alocação. Não é possível garantir que o servidor esteja fisicamente no país escolhido.",text_color=MUTED,wraplength=900,justify="left").pack(anchor="w",pady=10)
 
     def settings_page(self):
         self.heading("Configurações & segurança","Informações sobre como o SupercopaStrap altera seu sistema.")

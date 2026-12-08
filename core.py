@@ -4,7 +4,7 @@ import json, os, re, shutil, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 PLACE_ID = "14315258385"
 GAME_NAME = "Realistic Street Soccer"
 GAME_URI = f"roblox://experiences/start?placeId={PLACE_ID}"
