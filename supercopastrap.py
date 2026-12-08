@@ -42,7 +42,7 @@ class SupercopaStrap(ctk.CTk):
               command=lambda k=key:self.show_page(k))
             b.pack(fill="x",padx=12,pady=4); self.nav[key]=b
         spacer=ctk.CTkFrame(self.sidebar,fg_color="transparent"); spacer.pack(fill="both",expand=True)
-        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.3.0",justify="left",
+        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.4.0",justify="left",
           text_color="#66728F",font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=22,pady=22)
         self.content=ctk.CTkFrame(self,fg_color=BG,corner_radius=0)
         self.content.grid(row=0,column=1,sticky="nsew",padx=0,pady=0)
@@ -439,27 +439,132 @@ class SupercopaStrap(ctk.CTk):
         self.btn(panel,"LIMPAR CACHE DNS",lambda:self.run_action(core.run_maintenance,"flush_dns"),False,230).pack(anchor="w",padx=20,pady=(0,18))
         ctk.CTkLabel(self.body,text="Importante: a latência depende da rota da operadora, Wi-Fi/cabo e região/servidor escolhido pelo próprio Roblox. O SupercopaStrap não altera sua rota nem força a região de um servidor.",text_color=MUTED,wraplength=900,justify="left").pack(anchor="w",pady=8)
 
-    def servers_page(self):
-        self.heading("Entrar em servidor RSS","Cole o link do seu servidor privado do Realistic Street Soccer e abra diretamente pelo Roblox.")
-        panel=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
-        panel.pack(fill="x",pady=(0,14))
-        ctk.CTkLabel(panel,text="REGIÃO DESEJADA (REFERÊNCIA)",text_color=CYAN,font=ctk.CTkFont("Segoe UI",10,"bold")).pack(anchor="w",padx=20,pady=(18,5))
-        region=ctk.CTkOptionMenu(panel,values=["Automático","Brasil","Chile","Argentina","Estados Unidos","Canadá","México","Portugal","Espanha","França","Alemanha","Reino Unido","Japão","Singapura","Austrália"])
-        region.pack(anchor="w",padx=20,pady=(0,12))
-        ctk.CTkLabel(panel,text="LINK DO SERVIDOR PRIVADO",text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=20)
-        link=ctk.CTkEntry(panel,placeholder_text="https://www.roblox.com/share?code=... ou link privado do RSS",height=42)
-        link.pack(fill="x",padx=20,pady=(6,10))
-        def join():
-            url=link.get().strip()
-            import re, webbrowser
-            if not re.match(r"^https?://(www\.)?roblox\.com/",url,re.I):
-                messagebox.showerror("Link inválido","Cole um link HTTPS oficial do Roblox.",parent=self); return
+    def _rss_regions(self):
+        return {
+            "🇧🇷 Brasil": ["São Paulo", "Rio de Janeiro"],
+            "🇨🇱 Chile": ["Santiago"],
+            "🇦🇷 Argentina": ["Buenos Aires"],
+            "🇺🇸 Estados Unidos": ["Florida", "Dallas, Texas", "Virginia", "California", "Illinois", "Oregon", "New York"],
+            "🇨🇦 Canadá": ["Toronto", "Montreal", "Vancouver"],
+            "🇲🇽 México": ["Cidade do México"],
+            "🇵🇹 Portugal": ["Lisboa", "Porto"],
+            "🇪🇸 Espanha": ["Madrid", "Barcelona"],
+            "🇫🇷 França": ["Paris", "Marselha"],
+            "🇩🇪 Alemanha": ["Frankfurt", "Berlim"],
+            "🇬🇧 Reino Unido": ["Londres", "Manchester"],
+            "🇳🇱 Países Baixos": ["Amsterdam"],
+            "🇮🇹 Itália": ["Milão", "Roma"],
+            "🇯🇵 Japão": ["Tóquio", "Osaka"],
+            "🇸🇬 Singapura": ["Singapura"],
+            "🇦🇺 Austrália": ["Sydney", "Melbourne"],
+            "🇮🇳 Índia": ["Mumbai", "Chennai"],
+        }
+
+    def _rss_store_path(self):
+        return core.PROFILE_PATH.parent / "rss_servers.json"
+
+    def _load_rss_servers(self):
+        try:
+            data = json.loads(self._rss_store_path().read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def _save_rss_servers_silent(self):
+        rows = []
+        for item in getattr(self, "rss_rows", []):
+            rows.append({"country": item["country"].get(), "city": item["city"].get(),
+                         "link": item["link"].get().strip()})
+        path = self._rss_store_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(path)
+
+    def _save_rss_servers(self):
+        self._save_rss_servers_silent()
+        messagebox.showinfo("Servidores salvos", f"{len(self.rss_rows)} entrada(s) salva(s) neste computador.", parent=self)
+
+    def _remove_rss_row(self, card):
+        self.rss_rows = [item for item in self.rss_rows if item["card"] is not card]
+        card.destroy()
+        self._save_rss_servers_silent()
+
+    def _add_rss_server_row(self, country="🇧🇷 Brasil", city="São Paulo", link_value=""):
+        regions = self._rss_regions()
+        if not hasattr(self, "rss_rows"):
+            self.rss_rows = []
+        if country not in regions:
+            country = "🇧🇷 Brasil"
+        card = ctk.CTkFrame(self.rss_list, fg_color=CARD, corner_radius=12, border_width=1, border_color=BORDER)
+        card.pack(fill="x", padx=4, pady=5)
+        top = ctk.CTkFrame(card, fg_color="transparent")
+        top.pack(fill="x", padx=12, pady=(10, 4))
+        country_menu = ctk.CTkOptionMenu(top, values=list(regions), width=190)
+        country_menu.pack(side="left", padx=(0, 8))
+        country_menu.set(country)
+        city_menu = ctk.CTkOptionMenu(top, values=regions[country], width=170)
+        city_menu.pack(side="left", padx=4)
+        city_menu.set(city if city in regions[country] else regions[country][0])
+        ctk.CTkLabel(top, text="REGIÃO INFORMADA • NÃO VERIFICADA", text_color=MUTED,
+                     font=ctk.CTkFont("Segoe UI", 8, "bold")).pack(side="left", padx=8)
+        link_entry = ctk.CTkEntry(card, height=38, placeholder_text="Cole aqui o link privado do Roblox",
+                                  font=ctk.CTkFont("Segoe UI", 10))
+        link_entry.pack(fill="x", padx=14, pady=(4, 10))
+        if link_value:
+            link_entry.insert(0, link_value)
+        controls = ctk.CTkFrame(card, fg_color="transparent")
+        controls.pack(fill="x", padx=12, pady=(0, 10))
+
+        def country_changed(value):
+            cities = regions.get(value, ["Região não especificada"])
+            city_menu.configure(values=cities)
+            city_menu.set(cities[0])
+            self._save_rss_servers_silent()
+
+        country_menu.configure(command=country_changed)
+        city_menu.configure(command=lambda _value: self._save_rss_servers_silent())
+
+        def enter():
+            from urllib.parse import urlparse
+            import webbrowser
+            url = link_entry.get().strip()
+            parsed = urlparse(url)
+            if parsed.scheme != "https" or parsed.netloc.lower() not in ("roblox.com", "www.roblox.com"):
+                messagebox.showerror("Link inválido", "Use um link HTTPS oficial de roblox.com.", parent=self)
+                return
             if "14315258385" not in url and "privateServerLinkCode" not in url and "share" not in url.lower():
-                if not messagebox.askyesno("Confirmar link","Não consegui identificar um link de servidor privado RSS. Deseja abrir mesmo assim?"): return
+                if not messagebox.askyesno("Confirmar link", "O link não parece ser de servidor privado RSS. Abrir mesmo assim?", parent=self):
+                    return
+            self._save_rss_servers_silent()
             webbrowser.open(url)
-            messagebox.showinfo("Abrindo Roblox",f"Abrindo o link. Região selecionada: {region.get()}.\\n\\nA região é apenas sua preferência: o Roblox define o servidor real e pode ignorá-la.")
-        self.btn(panel,"ENTRAR NO SERVIDOR  →",join,True,240).pack(anchor="w",padx=20,pady=(0,18))
-        ctk.CTkLabel(self.body,text="Sobre escolher país: o Roblox não oferece ao launcher um comando oficial para forçar Chile, Brasil ou outro datacenter ao entrar por link privado. Esta aba guarda a região desejada como referência, mas o link é quem determina a instância e a plataforma decide a alocação. Não é possível garantir que o servidor esteja fisicamente no país escolhido.",text_color=MUTED,wraplength=900,justify="left").pack(anchor="w",pady=10)
+
+        self.btn(controls, "ENTRAR  →", enter, True, 130).pack(side="left", padx=(0, 8))
+        self.btn(controls, "REMOVER", lambda: self._remove_rss_row(card), False, 100).pack(side="left")
+        self.rss_rows.append({"card": card, "country": country_menu, "city": city_menu, "link": link_entry})
+        link_entry.bind("<FocusOut>", lambda _event: self._save_rss_servers_silent())
+
+    def servers_page(self):
+        self.heading("Servidores privados RSS", "Organize vários links por país e região. Cada linha abre o link salvo no Roblox.")
+        note = ctk.CTkFrame(self.body, fg_color=CARD2, corner_radius=10)
+        note.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(note,
+            text="⚠ A bandeira e a cidade identificam o rótulo que você escolheu para o link. O Roblox não permite forçar o datacenter pelo link privado; a localização real pode ser diferente.",
+            text_color=WHITE, wraplength=900, justify="left").pack(anchor="w", padx=14, pady=12)
+        toolbar = ctk.CTkFrame(self.body, fg_color="transparent")
+        toolbar.pack(fill="x", pady=(0, 8))
+        self.btn(toolbar, "＋ ADICIONAR SERVIDOR", lambda: self._add_rss_server_row(), True, 200).pack(side="left", padx=(0, 8))
+        self.btn(toolbar, "SALVAR LISTA", self._save_rss_servers, False, 130).pack(side="left")
+        self.rss_list = ctk.CTkScrollableFrame(self.body, fg_color="transparent", corner_radius=10)
+        self.rss_list.pack(fill="both", expand=True)
+        self.rss_rows = []
+        saved = self._load_rss_servers()
+        if saved:
+            for item in saved:
+                self._add_rss_server_row(item.get("country", "🇧🇷 Brasil"),
+                                         item.get("city", "São Paulo"), item.get("link", ""))
+        else:
+            self._add_rss_server_row()
 
     def settings_page(self):
         self.heading("Configurações & segurança","Informações sobre como o SupercopaStrap altera seu sistema.")
