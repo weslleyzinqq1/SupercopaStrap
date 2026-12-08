@@ -4,7 +4,7 @@ import json, os, re, shutil, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 PLACE_ID = "14315258385"
 GAME_NAME = "Realistic Street Soccer"
 GAME_URI = f"roblox://experiences/start?placeId={PLACE_ID}"
@@ -223,3 +223,89 @@ def power_plan(enable: bool) -> str:
     if out.returncode: raise StrapError(out.stderr.strip() or "Não foi possível restaurar o plano.")
     state.unlink(missing_ok=True)
     return "Plano de energia anterior restaurado."
+
+
+# ----------------------- PC TURBO: safe Windows helpers -----------------------
+def system_stats() -> dict:
+    """Return lightweight system telemetry. GPU telemetry is intentionally omitted
+    when no reliable supported sensor is available."""
+    try:
+        import psutil
+        cpu = psutil.cpu_percent(interval=0.25)
+        mem = psutil.virtual_memory()
+        disk = psutil.disk_usage(str(Path.home().anchor or "C:\\"))
+        freq = psutil.cpu_freq()
+        return {
+            "cpu": cpu,
+            "ram_percent": mem.percent,
+            "ram_used_gb": mem.used / (1024 ** 3),
+            "ram_total_gb": mem.total / (1024 ** 3),
+            "disk_percent": disk.percent,
+            "disk_free_gb": disk.free / (1024 ** 3),
+            "cpu_mhz": freq.current if freq else None,
+            "processes": len(psutil.pids()),
+        }
+    except Exception as exc:
+        raise StrapError(f"Não foi possível ler o monitor do sistema: {exc}")
+
+def cleanup_user_temp() -> tuple[int, int]:
+    """Clean only the current user's TEMP directory; skip locked files and folders."""
+    if not IS_WINDOWS:
+        raise StrapError("A limpeza automática está disponível somente no Windows.")
+    import tempfile
+    root = Path(tempfile.gettempdir()).resolve()
+    home = Path.home().resolve()
+    # Safety guard: only the user's own Temp folder, never Windows\\Temp or arbitrary paths.
+    if root.parent != home / "AppData" / "Local" or root.name.lower() != "temp":
+        raise StrapError("Pasta TEMP inesperada. Nenhum arquivo foi removido.")
+    if roblox_running():
+        # Cleaning is still safe, but avoid touching files while a game session is active.
+        raise StrapError("Feche o Roblox antes de limpar arquivos temporários.")
+    removed_files = 0
+    freed_bytes = 0
+    for item in root.iterdir():
+        try:
+            if item.is_file() or item.is_symlink():
+                size = item.stat().st_size if item.is_file() else 0
+                item.unlink()
+                removed_files += 1
+                freed_bytes += size
+            elif item.is_dir():
+                for child in item.rglob("*"):
+                    try:
+                        if child.is_file():
+                            size = child.stat().st_size
+                            child.unlink()
+                            removed_files += 1
+                            freed_bytes += size
+                    except (OSError, PermissionError):
+                        pass
+                # Remove empty directories only; never follow directory symlinks.
+                for child in sorted(item.rglob("*"), key=lambda x: len(x.parts), reverse=True):
+                    try:
+                        if child.is_dir() and not child.is_symlink():
+                            child.rmdir()
+                    except OSError:
+                        pass
+                try:
+                    item.rmdir()
+                except OSError:
+                    pass
+        except (OSError, PermissionError):
+            pass
+    return removed_files, freed_bytes
+
+def open_windows_settings(page: str) -> str:
+    """Open built-in Windows settings pages; does not change settings silently."""
+    if not IS_WINDOWS:
+        raise StrapError("Disponível somente no Windows.")
+    targets = {
+        "gaming": "ms-settings:gaming-gamemode",
+        "startup": "ms-settings:startupapps",
+        "graphics": "ms-settings:display-graphics",
+        "storage": "ms-settings:storagesense",
+    }
+    if page not in targets:
+        raise StrapError("Página de configurações desconhecida.")
+    os.startfile(targets[page])
+    return "Configurações do Windows abertas."

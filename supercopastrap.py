@@ -16,7 +16,7 @@ class SupercopaStrap(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("SupercopaStrap")
-        self.geometry("1240x790"); self.minsize(1050,680)
+        self.geometry("1320x850"); self.minsize(1120,720)
         self.configure(fg_color=BG)
         self.flags=core.load_profile()
         self.page="dashboard"; self.search_var=tk.StringVar()
@@ -36,13 +36,13 @@ class SupercopaStrap(ctk.CTk):
         ctk.CTkLabel(brand,text="◉ SUPERCOPA",font=ctk.CTkFont("Segoe UI",21,"bold"),text_color=WHITE).pack(anchor="w")
         ctk.CTkLabel(brand,text="STRAP  /  PERFORMANCE TOOL",font=ctk.CTkFont("Segoe UI",9,"bold"),text_color=CYAN).pack(anchor="w",pady=(4,0))
         self.nav={}
-        for key,label,ico in [("dashboard","Visão geral","⌂"),("flags","Editor de FFlags","⚑"),("performance","Performance","◈"),("settings","Configurações","⚙")]:
+        for key,label,ico in [("dashboard","Visão geral","⌂"),("flags","Editor de FFlags","⚑"),("performance","Performance","◈"),("pcturbo","PC Turbo","⚡"),("settings","Configurações","⚙")]:
             b=ctk.CTkButton(self.sidebar,text=f"{ico}    {label}",anchor="w",height=46,corner_radius=10,
               fg_color="transparent",hover_color=CARD2,text_color=MUTED,font=ctk.CTkFont("Segoe UI",11,"bold"),
               command=lambda k=key:self.show_page(k))
             b.pack(fill="x",padx=12,pady=4); self.nav[key]=b
         spacer=ctk.CTkFrame(self.sidebar,fg_color="transparent"); spacer.pack(fill="both",expand=True)
-        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.0.0",justify="left",
+        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.1.0",justify="left",
           text_color="#66728F",font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=22,pady=22)
         self.content=ctk.CTkFrame(self,fg_color=BG,corner_radius=0)
         self.content.grid(row=0,column=1,sticky="nsew",padx=0,pady=0)
@@ -75,14 +75,14 @@ class SupercopaStrap(ctk.CTk):
     def show_page(self,key):
         self.page=key
         labels={"dashboard":"DASHBOARD  /  OVERVIEW","flags":"TOOLS  /  FAST FLAG EDITOR",
-                "performance":"MONITORING  /  PERFORMANCE","settings":"SETTINGS  /  SAFETY"}
+                "performance":"MONITORING  /  PERFORMANCE","pcturbo":"SYSTEM  /  PC TURBO","settings":"SETTINGS  /  SAFETY"}
         self.crumb.configure(text=labels[key])
         for k,b in self.nav.items():
             b.configure(fg_color="#27213D" if k==key else "transparent",
                         text_color=WHITE if k==key else MUTED)
         self.clear()
         {"dashboard":self.dashboard,"flags":self.flags_page,
-         "performance":self.performance_page,"settings":self.settings_page}[key]()
+         "performance":self.performance_page,"pcturbo":self.pc_turbo_page,"settings":self.settings_page}[key]()
         self.refresh_status()
 
     def refresh_status(self):
@@ -123,7 +123,7 @@ class SupercopaStrap(ctk.CTk):
         self.search.pack(side="left",fill="x",expand=True,padx=(0,8))
         self.search.bind("<KeyRelease>",lambda e:self.populate_flags())
         self.btn(bar,"＋ ADICIONAR",self.add_flag,True,125).pack(side="left",padx=4)
-        self.btn(bar,"LOW GRAPHICS",self.low_graphics_preset,width=115).pack(side="left",padx=4)
+        self.btn(bar,"ULTRA LOW",self.ultra_low_graphics_preset,width=105).pack(side="left",padx=4)
         self.btn(bar,"LIMPAR",self.clear_preset,width=75).pack(side="left",padx=4)
         self.btn(bar,"IMPORTAR",self.import_flags,width=95).pack(side="left",padx=4)
         self.btn(bar,"EXPORTAR",self.export_flags,width=95).pack(side="left",padx=4)
@@ -208,6 +208,31 @@ class SupercopaStrap(ctk.CTk):
         self.populate_flags()
         messagebox.showinfo("Preset Low Graphics", "Preset salvo no perfil local. Ele só será gravado no ClientAppSettings.json quando você clicar em APLICAR. O efeito depende da versão do Roblox.")
 
+    def ultra_low_graphics_preset(self):
+        # Only Roblox-published allowlisted local settings are used.
+        # There is no supported safe way to strip every game texture.
+        preset = {
+            "DFFlagTextureQualityOverrideEnabled": True,
+            "DFIntTextureQualityOverride": 0,
+            "FIntDebugForceMSAASamples": 0,
+            "DFIntDebugFRMQualityLevelOverride": 1,
+            "FIntFRMMaxGrassDistance": 0,
+            "FIntFRMMinGrassDistance": 0,
+            "FIntGrassMovementReducedMotionFactor": 1,
+        }
+        existing = {f["name"]: f for f in self.flags}
+        for name, value in preset.items():
+            ok, kind, parsed = core.validate_flag(name, value)
+            if ok:
+                existing[name] = {"name": name, "type": kind, "value": parsed, "enabled": True}
+        self.flags = list(existing.values())
+        core.save_profile(self.flags)
+        self.populate_flags()
+        messagebox.showinfo("ULTRA LOW GRAPHICS",
+            "Preset salvo. Feche o Roblox e clique em APLICAR.\n\n"
+            "Ele reduz opções gráficas permitidas, mas não remove todos os arquivos/texturas. "
+            "O Roblox limita as Fast Flags locais à allowlist oficial.")
+
     def clear_preset(self):
         for f in self.flags:
             f["enabled"] = False
@@ -268,12 +293,78 @@ class SupercopaStrap(ctk.CTk):
         try:messagebox.showinfo("Concluído",fn(*args))
         except Exception as e:messagebox.showerror("Ajuste não aplicado",str(e))
 
+    def pc_turbo_page(self):
+        self.heading("PC TURBO  /  ALL-IN-ONE","Monitoramento leve e ações seguras para Windows. Nada é desativado escondido.")
+        stats=ctk.CTkFrame(self.body,fg_color="transparent")
+        stats.pack(fill="x",pady=(0,12))
+        stats.grid_columnconfigure((0,1,2,3),weight=1)
+        self.stat_labels={}
+        for col,(key,title,accent) in enumerate([
+            ("cpu","CPU",PURPLE),("ram","RAM",CYAN),("disk","DISCO",GREEN),("processes","PROCESSOS",PURPLE)]):
+            card=ctk.CTkFrame(stats,fg_color=CARD,corner_radius=14,border_width=1,border_color=BORDER)
+            card.grid(row=0,column=col,sticky="ew",padx=(0,9))
+            ctk.CTkLabel(card,text=title,text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=14,pady=(13,3))
+            value=ctk.CTkLabel(card,text="--",text_color=accent,font=ctk.CTkFont("Segoe UI",23,"bold"))
+            value.pack(anchor="w",padx=14,pady=(0,12))
+            self.stat_labels[key]=value
+        self.stat_detail=ctk.CTkLabel(self.body,text="Lendo informações do sistema...",text_color=MUTED,font=ctk.CTkFont("Segoe UI",10))
+        self.stat_detail.pack(anchor="w",pady=(0,14))
+        grid=ctk.CTkFrame(self.body,fg_color="transparent")
+        grid.pack(fill="both",expand=True)
+        grid.grid_columnconfigure((0,1),weight=1)
+        actions=[
+            ("JOGO & GRÁFICOS","Abrir configurações de Modo de Jogo e GPU do Windows.",
+             lambda:self.run_action(core.open_windows_settings,"gaming"),"MODO DE JOGO"),
+            ("APPS DE INICIALIZAÇÃO","Revisar manualmente quais aplicativos iniciam com o Windows.",
+             lambda:self.run_action(core.open_windows_settings,"startup"),"GERENCIAR INICIALIZAÇÃO"),
+            ("CONFIGURAÇÃO DE GPU","Abrir preferências gráficas por aplicativo do Windows.",
+             lambda:self.run_action(core.open_windows_settings,"graphics"),"PREFERÊNCIAS DE GPU"),
+            ("LIMPEZA TEMPORÁRIA","Remove somente arquivos da pasta TEMP do seu usuário; arquivos em uso são ignorados.",
+             self.clean_temp_action,"LIMPAR TEMP"),
+            ("ENERGIA","Ativar plano Alto desempenho e restaurar o plano anterior.",
+             lambda:self.run_action(core.power_plan,True),"ALTO DESEMPENHO"),
+            ("PRIORIDADE DO ROBLOX","Ajuste temporário, sem prioridade Real Time.",
+             lambda:self.run_action(core.set_roblox_priority,True),"PRIORIZAR ROBLOX"),
+        ]
+        for i,(title,desc,cmd,label) in enumerate(actions):
+            r,c=divmod(i,2)
+            panel=ctk.CTkFrame(grid,fg_color=CARD,corner_radius=14,border_width=1,border_color=BORDER)
+            panel.grid(row=r,column=c,sticky="nsew",padx=(0,10),pady=(0,10))
+            ctk.CTkLabel(panel,text=title,text_color=CYAN if c else PURPLE,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=16,pady=(14,4))
+            ctk.CTkLabel(panel,text=desc,text_color=MUTED,wraplength=430,justify="left").pack(anchor="w",padx=16,pady=(0,9))
+            self.btn(panel,label,cmd,primary=(i==3),width=210).pack(anchor="w",padx=16,pady=(0,14))
+        self.btn(self.body,"RESTAURAR PRIORIDADE",lambda:self.run_action(core.set_roblox_priority,False),width=210).pack(anchor="w",pady=(4,0))
+        self._refresh_pc_stats()
+
+    def _refresh_pc_stats(self):
+        if self.page != "pcturbo" or not self.winfo_exists():
+            return
+        try:
+            d=core.system_stats()
+            self.stat_labels["cpu"].configure(text=f'{d["cpu"]:.0f}%')
+            self.stat_labels["ram"].configure(text=f'{d["ram_percent"]:.0f}%')
+            self.stat_labels["disk"].configure(text=f'{d["disk_percent"]:.0f}%')
+            self.stat_labels["processes"].configure(text=str(d["processes"]))
+            self.stat_detail.configure(text=f'RAM: {d["ram_used_gb"]:.1f}/{d["ram_total_gb"]:.1f} GB   •   Espaço livre: {d["disk_free_gb"]:.1f} GB')
+        except Exception as exc:
+            self.stat_detail.configure(text=str(exc))
+        self.after(1500,self._refresh_pc_stats)
+
+    def clean_temp_action(self):
+        if not messagebox.askyesno("Limpeza TEMP","Limpar arquivos temporários do seu usuário? Arquivos em uso serão ignorados."):
+            return
+        try:
+            count,size=core.cleanup_user_temp()
+            messagebox.showinfo("Limpeza concluída",f"{count} arquivo(s) removido(s).\nEspaço liberado: {size/(1024**2):.1f} MB.")
+        except Exception as exc:
+            messagebox.showerror("Limpeza não realizada",str(exc))
+
     def settings_page(self):
         self.heading("Configurações & segurança","Informações sobre como o SupercopaStrap altera seu sistema.")
         p=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
         p.pack(fill="x")
         ctk.CTkLabel(p,text="SOMENTE CONFIGURAÇÕES LOCAIS PERMITIDAS",text_color=GREEN,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=20,pady=(20,8))
-        ctk.CTkLabel(p,text="O aplicativo grava ClientAppSettings.json apenas com nomes presentes na allowlist publicada pelo Roblox. Faz backup antes de substituir o arquivo. Não injeta DLL, não altera memória, não remove texturas e não tenta contornar restrições. Flags não permitidas são rejeitadas.",text_color=MUTED,wraplength=850,justify="left").pack(anchor="w",padx=20,pady=(0,20))
+        ctk.CTkLabel(p,text="O aplicativo grava ClientAppSettings.json apenas com nomes presentes na allowlist publicada pelo Roblox. Faz backup antes de substituir o arquivo. Não injeta DLL, não altera memória, não remove arquivos de textura e não tenta contornar restrições. O PC Turbo só monitora CPU/RAM/disco, abre configurações nativas e limpa a pasta TEMP do usuário mediante confirmação. Flags não permitidas são rejeitadas.",text_color=MUTED,wraplength=850,justify="left").pack(anchor="w",padx=20,pady=(0,20))
         self.btn(self.body,"ABRIR JOGO NO ROBLOX",self.launch,True,200).pack(anchor="w",pady=18)
 
 if __name__=="__main__":
