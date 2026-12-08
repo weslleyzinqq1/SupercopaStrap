@@ -1,34 +1,46 @@
-# SupercopaStrap
+# SupercopaStrap v1.0.0
 
-Launcher e toolkit independente para Roblox, com perfil inicial dedicado ao **Realistic Street Soccer**.
-
-- Jogo: https://www.roblox.com/games/14315258385/Realistic-Street-Soccer
-- Place ID: `14315258385`
-- Versão: `v0.2.0`
+Launcher e painel de configuração para Roblox, com perfil dedicado ao **Realistic Street Soccer** (Place ID `14315258385`).
 
 ## Recursos
 
-- Interface desktop escura com identidade roxo neon e ciano.
+- Interface desktop redesenhada com CustomTkinter, tema escuro, roxo neon e ciano.
 - Inicialização direta do Realistic Street Soccer.
-- Editor local de Flags: adicionar, editar, excluir, ativar/desativar e pesquisar.
-- Tipos suportados no editor: Boolean, Integer, Double e String.
-- Importação/exportação de perfis JSON.
-- Diagnóstico básico de CPU, memória e detecção do processo Roblox.
-
-## Instalação
-
-Windows 10/11 e Python 3.10+.
-
-1. Execute `instalar.bat`.
-2. O script instala as dependências e abre o SupercopaStrap.
+- Editor de Fast Flags: adicionar, editar, ativar/desativar, pesquisar e importar/exportar JSON.
+- Validação de prefixo, tipo e allowlist oficial antes de gravar qualquer Flag.
+- Preset Low Graphics baseado somente em nomes presentes na allowlist.
+- Gravação de `ClientAppSettings.json` com backup automático.
+- Restauração do backup mais recente.
+- Monitoramento simples do processo Roblox.
+- Ajuste temporário de prioridade do processo e plano de energia do Windows, com restauração.
 
 ## Segurança e limitações
 
-O editor guarda perfis no arquivo `flags_profile.json` e permite importar/exportar JSON. **Ele não grava Fast Flags no diretório do Roblox nem aplica automaticamente valores experimentais.** Uma Flag desconhecida pode ser ignorada pelo jogo ou ter efeitos imprevisíveis se aplicada por ferramentas externas.
+Roblox limita as Fast Flags locais às entradas da sua allowlist. O projeto usa a lista publicada no Developer Forum e rejeita Flags fora dela. Roblox pode alterar a lista sem aviso; confira a fonte oficial antes de futuras atualizações:
+https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569
 
-O programa não injeta DLL, não altera memória do jogo, não automatiza partidas e não remove/substitui arquivos de textura. Para reduzir qualidade gráfica, use o menu oficial do Roblox: Esc → Settings → Graphics Mode: Manual → Graphics Quality: 1.
+O preset Low Graphics não remove texturas: ele configura somente opções locais permitidas de qualidade/renderização. O efeito depende da versão do cliente e do jogo; não há garantia de aumento de FPS.
 
-Nenhuma ferramenta de terceiros pode garantir risco zero de moderação. O projeto evita modificações no cliente Roblox.
+O app não injeta DLL, não altera memória do Roblox, não modifica executáveis e não tenta contornar a allowlist. Feche o Roblox antes de aplicar/restaurar o ClientAppSettings.json. Nenhuma ferramenta de terceiros pode garantir risco zero de moderação.
+
+## Executável
+
+Após compilar, o arquivo fica em `dist/SupercopaStrap.exe`.
+
+## Desenvolvimento
+
+Windows 10/11 e Python 3.10+.
+
+```powershell
+py -m pip install -r requirements.txt
+py supercopastrap.py
+```
+
+Para gerar o executável:
+
+```powershell
+build.bat
+```
 
 ## Licença
 

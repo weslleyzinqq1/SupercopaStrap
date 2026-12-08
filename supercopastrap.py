@@ -1,269 +1,280 @@
-"""SupercopaStrap - interface + local Fast Flag profile editor.
-The editor stores/imports/exports JSON profiles only. It does not inject code,
-patch Roblox assets, modify process memory, or write experimental flags to Roblox.
-"""
+"""SupercopaStrap desktop UI."""
 from __future__ import annotations
-import json, os, subprocess, webbrowser, tkinter as tk
-from tkinter import ttk, messagebox, filedialog
-from pathlib import Path
+import json, tkinter as tk
+from tkinter import filedialog, messagebox
+import customtkinter as ctk
+import core
 
-APP_DIR = Path(__file__).resolve().parent
-PROFILE_FILE = APP_DIR / "flags_profile.json"
-PLACE_ID = "14315258385"
-GAME_URL = f"roblox://experiences/start?placeId={PLACE_ID}"
-BG = "#0b0d16"; PANEL = "#141827"; PANEL2 = "#1b2133"
-PURPLE = "#9b72ff"; CYAN = "#45d9e8"; TEXT = "#f2f4ff"; MUTED = "#929bb5"
-GREEN = "#56d69a"; RED = "#ff7188"
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
 
-try:
-    import psutil
-except ImportError:
-    psutil = None
+BG="#090B13"; SIDEBAR="#0E1220"; CARD="#141A2A"; CARD2="#1A2235"
+PURPLE="#A78BFA"; CYAN="#55DDEB"; WHITE="#F4F6FF"; MUTED="#929DB8"
+GREEN="#56D6A0"; RED="#FF7188"; BORDER="#283149"
 
-class App:
-    def __init__(self, root):
-        self.root=root; self.root.title("SupercopaStrap"); self.root.geometry("1120x720")
-        self.root.minsize(940,620); self.root.configure(bg=BG)
-        self.flags=[]; self.current_page="home"; self.boosted={}
-        self.load_profile(); self.style(); self.build(); self.show_page("home")
-        self.root.protocol("WM_DELETE_WINDOW", self.close)
+class SupercopaStrap(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("SupercopaStrap")
+        self.geometry("1240x790"); self.minsize(1050,680)
+        self.configure(fg_color=BG)
+        self.flags=core.load_profile()
+        self.page="dashboard"; self.search_var=tk.StringVar()
+        self._build_shell(); self.show_page("dashboard")
 
-    def style(self):
-        s=ttk.Style(); s.theme_use("clam")
-        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
-                    rowheight=36, borderwidth=0, font=("Segoe UI",10))
-        s.configure("Treeview.Heading", background=PANEL2, foreground=MUTED,
-                    relief="flat", font=("Segoe UI",9,"bold"))
-        s.map("Treeview", background=[("selected","#30254c")], foreground=[("selected",TEXT)])
-        s.configure("TCombobox", fieldbackground=PANEL2, background=PANEL2, foreground=TEXT)
-        s.configure("Vertical.TScrollbar", background=PANEL2, troughcolor=BG, bordercolor=BG)
+    def btn(self,parent,text,command,primary=False,width=None):
+        return ctk.CTkButton(parent,text=text,command=command,width=width or 130,height=38,
+          corner_radius=10,fg_color=PURPLE if primary else CARD2,
+          hover_color="#8065D9" if primary else "#28334D",
+          text_color="#0B0D16" if primary else WHITE,font=ctk.CTkFont("Segoe UI",10,"bold"))
 
-    def button(self,parent,label,cmd,primary=False):
-        b=tk.Button(parent,text=label,command=cmd,bg=(PURPLE if primary else PANEL2),
-          fg=("#0b0d16" if primary else TEXT),activebackground=CYAN,activeforeground=BG,
-          relief="flat",bd=0,padx=15,pady=10,font=("Segoe UI",9,"bold"),cursor="hand2")
-        return b
-
-    def build(self):
-        shell=tk.Frame(self.root,bg=BG); shell.pack(fill="both",expand=True)
-        side=tk.Frame(shell,bg="#101321",width=220); side.pack(side="left",fill="y"); side.pack_propagate(False)
-        brand=tk.Frame(side,bg="#101321"); brand.pack(fill="x",padx=18,pady=(24,30))
-        tk.Label(brand,text="◉  SUPERCOPA",bg="#101321",fg=TEXT,font=("Segoe UI",17,"bold")).pack(anchor="w")
-        tk.Label(brand,text="STRAP  •  ROBLOX TOOLKIT",bg="#101321",fg=CYAN,font=("Segoe UI",8,"bold")).pack(anchor="w",pady=(4,0))
+    def _build_shell(self):
+        self.grid_columnconfigure(1,weight=1); self.grid_rowconfigure(0,weight=1)
+        self.sidebar=ctk.CTkFrame(self,width=230,corner_radius=0,fg_color=SIDEBAR)
+        self.sidebar.grid(row=0,column=0,sticky="nsew"); self.sidebar.grid_propagate(False)
+        brand=ctk.CTkFrame(self.sidebar,fg_color="transparent"); brand.pack(fill="x",padx=22,pady=(26,32))
+        ctk.CTkLabel(brand,text="◉ SUPERCOPA",font=ctk.CTkFont("Segoe UI",21,"bold"),text_color=WHITE).pack(anchor="w")
+        ctk.CTkLabel(brand,text="STRAP  /  PERFORMANCE TOOL",font=ctk.CTkFont("Segoe UI",9,"bold"),text_color=CYAN).pack(anchor="w",pady=(4,0))
         self.nav={}
-        for key,label,ico in [("home","Visão geral","⌂"),("flags","Editor de Flags","⚑"),("performance","Desempenho","◉"),("about","Sobre","ⓘ")]:
-            b=tk.Button(side,text=f"  {ico}    {label}",anchor="w",command=lambda k=key:self.show_page(k),
-                bg="#101321",fg=MUTED,activebackground="#24213b",activeforeground=TEXT,
-                relief="flat",bd=0,padx=18,pady=14,font=("Segoe UI",10,"bold"),cursor="hand2")
-            b.pack(fill="x",padx=8,pady=2); self.nav[key]=b
-        tk.Frame(side,bg="#292e42",height=1).pack(fill="x",side="bottom",padx=16,pady=(0,15))
-        tk.Label(side,text="v0.2.0  •  STREET SOCCER",bg="#101321",fg="#626d89",
-                 font=("Segoe UI",8,"bold")).pack(side="bottom",pady=(0,20))
-        self.main=tk.Frame(shell,bg=BG); self.main.pack(side="left",fill="both",expand=True)
-        top=tk.Frame(self.main,bg=BG); top.pack(fill="x",padx=30,pady=(24,10))
-        self.breadcrumb=tk.Label(top,text="PAINEL / VISÃO GERAL",bg=BG,fg=MUTED,font=("Segoe UI",9,"bold"))
-        self.breadcrumb.pack(side="left")
-        tk.Label(top,text="●  PERFIL: REALISTIC STREET SOCCER",bg=BG,fg=GREEN,font=("Segoe UI",8,"bold")).pack(side="right")
-        self.body=tk.Frame(self.main,bg=BG); self.body.pack(fill="both",expand=True,padx=30,pady=16)
+        for key,label,ico in [("dashboard","Visão geral","⌂"),("flags","Editor de FFlags","⚑"),("performance","Performance","◈"),("settings","Configurações","⚙")]:
+            b=ctk.CTkButton(self.sidebar,text=f"{ico}    {label}",anchor="w",height=46,corner_radius=10,
+              fg_color="transparent",hover_color=CARD2,text_color=MUTED,font=ctk.CTkFont("Segoe UI",11,"bold"),
+              command=lambda k=key:self.show_page(k))
+            b.pack(fill="x",padx=12,pady=4); self.nav[key]=b
+        spacer=ctk.CTkFrame(self.sidebar,fg_color="transparent"); spacer.pack(fill="both",expand=True)
+        ctk.CTkLabel(self.sidebar,text="REALISTIC STREET SOCCER\nPROFILE • v1.0.0",justify="left",
+          text_color="#66728F",font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=22,pady=22)
+        self.content=ctk.CTkFrame(self,fg_color=BG,corner_radius=0)
+        self.content.grid(row=0,column=1,sticky="nsew",padx=0,pady=0)
+        top=ctk.CTkFrame(self.content,fg_color=BG,corner_radius=0,height=64)
+        top.pack(fill="x",padx=30,pady=(20,4))
+        self.crumb=ctk.CTkLabel(top,text="DASHBOARD  /  OVERVIEW",text_color=MUTED,font=ctk.CTkFont("Segoe UI",10,"bold"))
+        self.crumb.pack(side="left")
+        self.status=ctk.CTkLabel(top,text="●  ROBLOX NÃO DETECTADO",text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold"))
+        self.status.pack(side="right")
+        self.body=ctk.CTkFrame(self.content,fg_color="transparent")
+        self.body.pack(fill="both",expand=True,padx=30,pady=(10,26))
 
     def clear(self):
         for w in self.body.winfo_children(): w.destroy()
 
     def heading(self,title,sub):
-        tk.Label(self.body,text=title,bg=BG,fg=TEXT,font=("Segoe UI",23,"bold")).pack(anchor="w")
-        tk.Label(self.body,text=sub,bg=BG,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=(5,20))
+        ctk.CTkLabel(self.body,text=title,font=ctk.CTkFont("Segoe UI",27,"bold"),text_color=WHITE).pack(anchor="w")
+        ctk.CTkLabel(self.body,text=sub,font=ctk.CTkFont("Segoe UI",11),text_color=MUTED).pack(anchor="w",pady=(4,20))
 
-    def card(self,parent,title,value,desc,accent=PURPLE):
-        f=tk.Frame(parent,bg=PANEL,highlightthickness=1,highlightbackground="#252b40",padx=18,pady=16)
-        tk.Frame(f,bg=accent,width=4).pack(side="left",fill="y",padx=(0,14))
-        inner=tk.Frame(f,bg=PANEL); inner.pack(side="left",fill="both",expand=True)
-        tk.Label(inner,text=title.upper(),bg=PANEL,fg=MUTED,font=("Segoe UI",8,"bold")).pack(anchor="w")
-        tk.Label(inner,text=value,bg=PANEL,fg=TEXT,font=("Segoe UI",20,"bold")).pack(anchor="w",pady=4)
-        tk.Label(inner,text=desc,bg=PANEL,fg=MUTED,font=("Segoe UI",9)).pack(anchor="w")
+    def card(self,parent,title,value,sub,accent=PURPLE):
+        f=ctk.CTkFrame(parent,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+        ctk.CTkFrame(f,width=4,height=42,fg_color=accent,corner_radius=3).pack(anchor="w",padx=16,pady=(16,0))
+        ctk.CTkLabel(f,text=title.upper(),text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=18,pady=(8,0))
+        val=ctk.CTkLabel(f,text=value,text_color=WHITE,font=ctk.CTkFont("Segoe UI",22,"bold"))
+        val.pack(anchor="w",padx=18,pady=(2,0))
+        ctk.CTkLabel(f,text=sub,text_color=MUTED,font=ctk.CTkFont("Segoe UI",9),wraplength=230).pack(anchor="w",padx=18,pady=(0,16))
+        f.value_label=val
         return f
 
     def show_page(self,key):
-        self.current_page=key
-        for k,b in self.nav.items(): b.configure(bg=("#27213d" if k==key else "#101321"),fg=(TEXT if k==key else MUTED))
+        self.page=key
+        labels={"dashboard":"DASHBOARD  /  OVERVIEW","flags":"TOOLS  /  FAST FLAG EDITOR",
+                "performance":"MONITORING  /  PERFORMANCE","settings":"SETTINGS  /  SAFETY"}
+        self.crumb.configure(text=labels[key])
+        for k,b in self.nav.items():
+            b.configure(fg_color="#27213D" if k==key else "transparent",
+                        text_color=WHITE if k==key else MUTED)
         self.clear()
-        names={"home":"PAINEL / VISÃO GERAL","flags":"FERRAMENTAS / EDITOR DE FLAGS",
-               "performance":"MONITORAMENTO / DESEMPENHO","about":"SUPERCOPASTRAP / SOBRE"}
-        self.breadcrumb.configure(text=names[key])
-        {"home":self.home,"flags":self.flags_page,"performance":self.performance_page,"about":self.about_page}[key]()
+        {"dashboard":self.dashboard,"flags":self.flags_page,
+         "performance":self.performance_page,"settings":self.settings_page}[key]()
+        self.refresh_status()
 
-    def home(self):
-        self.heading("Olá, jogador. 👋","Seu centro de controle para o Realistic Street Soccer.")
-        row=tk.Frame(self.body,bg=BG); row.pack(fill="x")
-        for title,value,desc,accent in [
-          ("Perfil ativo","Street Soccer","Place ID 14315258385",PURPLE),
-          ("Flags locais",str(len(self.flags)),"Itens no seu editor JSON",CYAN),
-          ("Status de segurança","Local","Sem injeção ou patch no cliente",GREEN)]:
-            self.card(row,title,value,desc,accent).pack(side="left",fill="both",expand=True,padx=(0,12))
-        hero=tk.Frame(self.body,bg=PANEL,highlightthickness=1,highlightbackground="#252b40",padx=24,pady=22)
-        hero.pack(fill="x",pady=22)
-        tk.Label(hero,text="REALISTIC STREET SOCCER",bg=PANEL,fg=CYAN,font=("Segoe UI",9,"bold")).pack(anchor="w")
-        tk.Label(hero,text="Prepare seu jogo.",bg=PANEL,fg=TEXT,font=("Segoe UI",22,"bold")).pack(anchor="w",pady=(6,2))
-        tk.Label(hero,text="Abra a experiência e ajuste os gráficos pelo menu oficial do Roblox.",bg=PANEL,fg=MUTED,font=("Segoe UI",10)).pack(anchor="w",pady=(0,16))
-        self.button(hero,"▶  INICIAR JOGO",self.launch,True).pack(anchor="w")
-        lower=tk.Frame(self.body,bg=BG); lower.pack(fill="both",expand=True)
-        box=tk.Frame(lower,bg=PANEL,padx=18,pady=16); box.pack(side="left",fill="both",expand=True,padx=(0,12))
-        tk.Label(box,text="ACESSO RÁPIDO",bg=PANEL,fg=TEXT,font=("Segoe UI",11,"bold")).pack(anchor="w",pady=(0,12))
-        self.button(box,"⚑  Abrir editor de Flags",lambda:self.show_page("flags")).pack(anchor="w",pady=4)
-        self.button(box,"◉  Ver desempenho",lambda:self.show_page("performance")).pack(anchor="w",pady=4)
-        note=tk.Frame(lower,bg="#171b2b",padx=18,pady=16); note.pack(side="left",fill="both",expand=True)
-        tk.Label(note,text="OTIMIZAÇÃO SEGURA",bg="#171b2b",fg=GREEN,font=("Segoe UI",10,"bold")).pack(anchor="w")
-        tk.Label(note,text="Use Graphics Mode: Manual e Graphics Quality: 1 nas configurações do Roblox. O editor guarda Flags em JSON; não aplica chaves experimentais automaticamente.",bg="#171b2b",fg=MUTED,wraplength=360,justify="left",font=("Segoe UI",9)).pack(anchor="w",pady=10)
+    def refresh_status(self):
+        running=core.roblox_running()
+        self.status.configure(text="●  ROBLOX EM EXECUÇÃO" if running else "●  ROBLOX NÃO DETECTADO",
+                              text_color=GREEN if running else MUTED)
+
+    def dashboard(self):
+        self.heading("Seu jogo. Seu desempenho.","Central de controle dedicada ao Realistic Street Soccer.")
+        row=ctk.CTkFrame(self.body,fg_color="transparent"); row.pack(fill="x")
+        row.grid_columnconfigure((0,1,2),weight=1)
+        enabled=sum(1 for f in self.flags if f["enabled"])
+        for col,args in enumerate([
+          ("JOGO ALVO","Street Soccer","Place ID 14315258385",PURPLE),
+          ("FFLAGS ATIVAS",str(enabled),"Somente opções permitidas",CYAN),
+          ("STATUS DE SEGURANÇA","Allowlist","Validação antes de aplicar",GREEN)]):
+            self.card(row,*args).grid(row=0,column=col,sticky="ew",padx=(0,12))
+        hero=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=18,border_width=1,border_color=BORDER)
+        hero.pack(fill="x",pady=20)
+        ctk.CTkLabel(hero,text="PERFIL EXCLUSIVO",text_color=CYAN,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w",padx=24,pady=(22,4))
+        ctk.CTkLabel(hero,text="REALISTIC STREET SOCCER",text_color=WHITE,font=ctk.CTkFont("Segoe UI",25,"bold")).pack(anchor="w",padx=24)
+        ctk.CTkLabel(hero,text="Abra o jogo, ajuste as opções permitidas e mantenha um backup das configurações.",text_color=MUTED,font=ctk.CTkFont("Segoe UI",10)).pack(anchor="w",padx=24,pady=(4,18))
+        self.btn(hero,"▶  INICIAR JOGO",self.launch,True,180).pack(anchor="w",padx=24,pady=(0,22))
+        row2=ctk.CTkFrame(self.body,fg_color="transparent"); row2.pack(fill="both",expand=True)
+        for col,(title,desc,cmd,accent) in enumerate([
+          ("EDITOR DE FFLAGS","Criar, pesquisar, validar e aplicar configurações locais.",lambda:self.show_page("flags"),PURPLE),
+          ("FPS & WINDOWS","Prioridade do Roblox e plano de energia reversível.",lambda:self.show_page("performance"),CYAN)]):
+            p=ctk.CTkFrame(row2,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+            p.grid(row=0,column=col,sticky="nsew",padx=(0,12)); row2.grid_columnconfigure(col,weight=1)
+            ctk.CTkLabel(p,text=title,text_color=accent,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=18,pady=(18,6))
+            ctk.CTkLabel(p,text=desc,text_color=MUTED,wraplength=400,justify="left").pack(anchor="w",padx=18,pady=(0,14))
+            self.btn(p,"ABRIR PAINEL  →",cmd).pack(anchor="w",padx=18,pady=(0,18))
 
     def flags_page(self):
-        self.heading("Editor de Flags","Crie, organize, pesquise e exporte seu perfil local em JSON.")
-        toolbar=tk.Frame(self.body,bg=BG); toolbar.pack(fill="x",pady=(0,12))
-        self.search=tk.StringVar()
-        ent=tk.Entry(toolbar,textvariable=self.search,bg=PANEL,fg=TEXT,insertbackground=TEXT,relief="flat",font=("Segoe UI",10))
-        ent.pack(side="left",fill="x",expand=True,ipady=11,padx=(0,8)); ent.insert(0,"Pesquisar por nome...")
-        self.button(toolbar,"＋  Adicionar Flag",self.add_flag,True).pack(side="left",padx=4)
-        self.button(toolbar,"Importar",self.import_flags).pack(side="left",padx=4)
-        self.button(toolbar,"Exportar JSON",self.export_flags).pack(side="left",padx=4)
-        self.search.trace_add("write",lambda *_:self.refresh_tree())
-        tablewrap=tk.Frame(self.body,bg=PANEL); tablewrap.pack(fill="both",expand=True)
-        cols=("enabled","name","type","value")
-        self.tree=ttk.Treeview(tablewrap,columns=cols,show="headings",selectmode="browse")
-        for c,t,w in [("enabled","ATIVA",75),("name","NOME DA FLAG",390),("type","TIPO",120),("value","VALOR",260)]:
-            self.tree.heading(c,text=t); self.tree.column(c,width=w,anchor="w")
-        self.tree.pack(fill="both",expand=True,padx=8,pady=8)
-        self.tree.bind("<Double-1>",lambda e:self.edit_selected())
-        foot=tk.Frame(self.body,bg=BG); foot.pack(fill="x",pady=10)
-        tk.Label(foot,text="Dica: duplo clique em uma linha para editar. Clique em Alternar para ativar/desativar no perfil.",bg=BG,fg=MUTED,font=("Segoe UI",9)).pack(side="left")
-        self.button(foot,"Editar",self.edit_selected).pack(side="right",padx=4)
-        self.button(foot,"Alternar",self.toggle_selected).pack(side="right",padx=4)
-        self.button(foot,"Excluir",self.delete_selected).pack(side="right",padx=4)
-        self.refresh_tree()
+        self.heading("Editor de Fast Flags","Edite apenas nomes presentes na allowlist publicada pelo Roblox.")
+        bar=ctk.CTkFrame(self.body,fg_color="transparent"); bar.pack(fill="x",pady=(0,12))
+        self.search=ctk.CTkEntry(bar,placeholder_text="Pesquisar Flags...",height=38,corner_radius=10)
+        self.search.pack(side="left",fill="x",expand=True,padx=(0,8))
+        self.search.bind("<KeyRelease>",lambda e:self.populate_flags())
+        self.btn(bar,"＋ ADICIONAR",self.add_flag,True,125).pack(side="left",padx=4)
+        self.btn(bar,"LOW GRAPHICS",self.low_graphics_preset,width=115).pack(side="left",padx=4)
+        self.btn(bar,"LIMPAR",self.clear_preset,width=75).pack(side="left",padx=4)
+        self.btn(bar,"IMPORTAR",self.import_flags,width=95).pack(side="left",padx=4)
+        self.btn(bar,"EXPORTAR",self.export_flags,width=95).pack(side="left",padx=4)
+        self.btn(bar,"APLICAR",self.apply_flags,True,95).pack(side="left",padx=4)
+        table=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=14,border_width=1,border_color=BORDER)
+        table.pack(fill="both",expand=True)
+        header=ctk.CTkFrame(table,fg_color=CARD2,corner_radius=8); header.pack(fill="x",padx=8,pady=8)
+        for text,width in [("ATIVA",65),("NOME DA FLAG",480),("TIPO",100),("VALOR",180),("STATUS",130)]:
+            ctk.CTkLabel(header,text=text,width=width,anchor="w",text_color=MUTED,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(side="left",padx=8,pady=10)
+        self.flag_scroll=ctk.CTkScrollableFrame(table,fg_color="transparent")
+        self.flag_scroll.pack(fill="both",expand=True,padx=8,pady=(0,8))
+        self.populate_flags()
+        footer=ctk.CTkFrame(self.body,fg_color="transparent"); footer.pack(fill="x",pady=(10,0))
+        ctk.CTkLabel(footer,text="As alterações são aplicadas somente após fechar o Roblox.",text_color=MUTED,font=ctk.CTkFont("Segoe UI",9)).pack(side="left")
+        self.btn(footer,"RESTAURAR BACKUP",self.restore_backup,width=160).pack(side="right")
 
-    def refresh_tree(self):
-        if not hasattr(self,"tree") or not self.tree.winfo_exists(): return
-        self.tree.delete(*self.tree.get_children())
-        q=self.search.get().strip().lower() if hasattr(self,"search") else ""
+    def populate_flags(self):
+        if not hasattr(self,"flag_scroll") or not self.flag_scroll.winfo_exists(): return
+        for w in self.flag_scroll.winfo_children(): w.destroy()
+        query=self.search.get().strip().lower() if hasattr(self,"search") else ""
         for i,f in enumerate(self.flags):
-            if q and q not in f["name"].lower(): continue
-            self.tree.insert("", "end", iid=str(i), values=("●" if f["enabled"] else "○",f["name"],f["type"],f["value"]))
+            if query and query not in f["name"].lower(): continue
+            row=ctk.CTkFrame(self.flag_scroll,fg_color=CARD2 if i%2==0 else CARD,corner_radius=8)
+            row.pack(fill="x",pady=3)
+            enabled=ctk.BooleanVar(value=f["enabled"])
+            sw=ctk.CTkSwitch(row,text="",variable=enabled,width=48,progress_color=PURPLE,
+              command=lambda ix=i,v=enabled:self.toggle_flag(ix,v.get()))
+            sw.pack(side="left",padx=(12,10),pady=12)
+            ctk.CTkLabel(row,text=f["name"],width=480,anchor="w",text_color=WHITE,font=ctk.CTkFont("Consolas",10)).pack(side="left",padx=8)
+            ctk.CTkLabel(row,text=f["type"],width=100,anchor="w",text_color=MUTED).pack(side="left",padx=8)
+            ctk.CTkLabel(row,text=str(f["value"]),width=180,anchor="w",text_color=CYAN).pack(side="left",padx=8)
+            status="PERMITIDA" if f["name"] in core.ALLOWLIST else "BLOQUEADA"
+            ctk.CTkLabel(row,text=status,width=110,anchor="w",text_color=GREEN if status=="PERMITIDA" else RED,font=ctk.CTkFont("Segoe UI",8,"bold")).pack(side="left",padx=8)
+            self.btn(row,"EDITAR",lambda ix=i:self.edit_flag(ix),width=70).pack(side="right",padx=10,pady=6)
 
-    def selected(self):
-        sel=self.tree.selection()
-        return int(sel[0]) if sel else None
+    def toggle_flag(self,index,value):
+        self.flags[index]["enabled"]=bool(value); core.save_profile(self.flags)
 
     def flag_dialog(self,index=None):
-        old=self.flags[index].copy() if index is not None else {"name":"","type":"Boolean","value":"true","enabled":True}
-        win=tk.Toplevel(self.root); win.title("Editar Flag" if index is not None else "Nova Flag")
-        win.configure(bg=BG); win.geometry("440x390"); win.resizable(False,False); win.transient(self.root); win.grab_set()
-        pad=tk.Frame(win,bg=BG,padx=24,pady=22); pad.pack(fill="both",expand=True)
-        tk.Label(pad,text="CONFIGURAÇÃO DA FLAG",bg=BG,fg=CYAN,font=("Segoe UI",9,"bold")).pack(anchor="w")
-        tk.Label(pad,text="Dados do perfil",bg=BG,fg=TEXT,font=("Segoe UI",19,"bold")).pack(anchor="w",pady=(4,18))
-        def field(label):
-            tk.Label(pad,text=label,bg=BG,fg=MUTED,font=("Segoe UI",9,"bold")).pack(anchor="w",pady=(7,4))
-        field("NOME")
-        name=tk.Entry(pad,bg=PANEL,fg=TEXT,insertbackground=TEXT,relief="flat"); name.pack(fill="x",ipady=8); name.insert(0,old["name"])
-        field("TIPO")
-        typ=ttk.Combobox(pad,values=["Boolean","Integer","Double","String"],state="readonly"); typ.pack(fill="x",ipady=4); typ.set(old["type"])
-        field("VALOR")
-        val=tk.Entry(pad,bg=PANEL,fg=TEXT,insertbackground=TEXT,relief="flat"); val.pack(fill="x",ipady=8); val.insert(0,str(old["value"]))
-        enabled=tk.BooleanVar(value=old["enabled"])
-        tk.Checkbutton(pad,text="Ativa no perfil exportado",variable=enabled,bg=BG,fg=TEXT,selectcolor=PANEL,activebackground=BG,activeforeground=TEXT).pack(anchor="w",pady=9)
+        old=self.flags[index].copy() if index is not None else {"name":"","type":"Bool","value":True,"enabled":True}
+        win=ctk.CTkToplevel(self); win.title("Configurar Flag"); win.geometry("480x430")
+        win.resizable(False,False); win.transient(self); win.grab_set()
+        panel=ctk.CTkFrame(win,fg_color=BG,corner_radius=0); panel.pack(fill="both",expand=True,padx=20,pady=20)
+        ctk.CTkLabel(panel,text="FLAG CONFIGURATION",text_color=CYAN,font=ctk.CTkFont("Segoe UI",9,"bold")).pack(anchor="w")
+        ctk.CTkLabel(panel,text="Adicionar / editar",text_color=WHITE,font=ctk.CTkFont("Segoe UI",21,"bold")).pack(anchor="w",pady=(4,18))
+        ctk.CTkLabel(panel,text="Nome exato (somente allowlist)",text_color=MUTED).pack(anchor="w")
+        name=ctk.CTkEntry(panel,height=38); name.pack(fill="x",pady=(5,12)); name.insert(0,old["name"])
+        ctk.CTkLabel(panel,text="Valor",text_color=MUTED).pack(anchor="w")
+        value=ctk.CTkEntry(panel,height=38); value.pack(fill="x",pady=(5,12)); value.insert(0,str(old["value"]).lower() if isinstance(old["value"],bool) else str(old["value"]))
+        active=ctk.BooleanVar(value=old["enabled"])
+        ctk.CTkCheckBox(panel,text="Ativa no perfil",variable=active,fg_color=PURPLE,hover_color="#8065D9").pack(anchor="w",pady=8)
         def save():
-            n=name.get().strip(); t=typ.get(); v=val.get().strip()
-            if not n: messagebox.showerror("Campo obrigatório","Informe o nome da Flag.",parent=win); return
-            try:
-                if t=="Boolean" and v.lower() not in ("true","false"): raise ValueError("Boolean aceita true ou false.")
-                if t=="Integer": int(v)
-                if t=="Double": float(v)
-            except ValueError as e: messagebox.showerror("Valor inválido",str(e),parent=win); return
-            item={"name":n,"type":t,"value":v,"enabled":enabled.get()}
-            if index is None: self.flags.append(item)
-            else: self.flags[index]=item
-            self.save_profile(); win.destroy(); self.refresh_tree()
-        self.button(pad,"Salvar no perfil",save,True).pack(anchor="e",pady=(8,0))
-        win.bind("<Return>",lambda e:save())
+            n=name.get().strip(); v=value.get().strip()
+            ok,kind,parsed=core.validate_flag(n,v)
+            if not ok: messagebox.showerror("Flag não permitida",kind,parent=win); return
+            item={"name":n,"type":kind,"value":parsed,"enabled":active.get()}
+            if index is None:
+                if any(x["name"]==n for x in self.flags): messagebox.showerror("Duplicada","Essa Flag já existe.",parent=win); return
+                self.flags.append(item)
+            else:self.flags[index]=item
+            core.save_profile(self.flags); win.destroy(); self.populate_flags()
+        self.btn(panel,"SALVAR FLAG",save,True,150).pack(anchor="e",pady=18)
+
+    def low_graphics_preset(self):
+        # Uses only names in Roblox's published local allowlist. Values are conservative
+        # low-detail overrides; actual effect may vary by client build/game.
+        preset = {
+            "DFFlagTextureQualityOverrideEnabled": True,
+            "DFIntTextureQualityOverride": 0,
+            "FIntDebugForceMSAASamples": 0,
+            "DFIntDebugFRMQualityLevelOverride": 1,
+            "FIntFRMMaxGrassDistance": 0,
+            "FIntFRMMinGrassDistance": 0,
+        }
+        existing = {f["name"]: f for f in self.flags}
+        for name, value in preset.items():
+            ok, kind, parsed = core.validate_flag(name, value)
+            if ok:
+                existing[name] = {"name": name, "type": kind, "value": parsed, "enabled": True}
+        self.flags = list(existing.values())
+        core.save_profile(self.flags)
+        self.populate_flags()
+        messagebox.showinfo("Preset Low Graphics", "Preset salvo no perfil local. Ele só será gravado no ClientAppSettings.json quando você clicar em APLICAR. O efeito depende da versão do Roblox.")
+
+    def clear_preset(self):
+        for f in self.flags:
+            f["enabled"] = False
+        core.save_profile(self.flags)
+        self.populate_flags()
+        messagebox.showinfo("Perfil limpo", "Todas as Flags foram desativadas no perfil local.")
 
     def add_flag(self): self.flag_dialog()
-    def edit_selected(self):
-        i=self.selected()
-        if i is None: messagebox.showinfo("Editor","Selecione uma Flag."); return
-        self.flag_dialog(i)
-    def toggle_selected(self):
-        i=self.selected()
-        if i is None:return
-        self.flags[i]["enabled"]=not self.flags[i]["enabled"]; self.save_profile(); self.refresh_tree()
-    def delete_selected(self):
-        i=self.selected()
-        if i is None:return
-        if messagebox.askyesno("Excluir","Remover esta Flag do perfil local?"):
-            self.flags.pop(i); self.save_profile(); self.refresh_tree()
+    def edit_flag(self,index): self.flag_dialog(index)
 
     def import_flags(self):
-        p=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
-        if not p:return
+        path=filedialog.askopenfilename(filetypes=[("JSON","*.json")])
+        if not path:return
         try:
-            data=json.loads(Path(p).read_text(encoding="utf-8"))
-            rows=data.get("flags",data) if isinstance(data,dict) else data
-            if not isinstance(rows,list): raise ValueError("Formato esperado: lista JSON ou objeto com 'flags'.")
-            cleaned=[]
-            for f in rows:
-                if not isinstance(f,dict) or not all(k in f for k in ("name","type","value")): raise ValueError("Uma Flag não contém name, type e value.")
-                if f["type"] not in ("Boolean","Integer","Double","String"): raise ValueError("Tipo de Flag desconhecido.")
-                cleaned.append({"name":str(f["name"]),"type":f["type"],"value":str(f["value"]),"enabled":bool(f.get("enabled",True))})
-            self.flags=cleaned; self.save_profile(); self.refresh_tree()
-            messagebox.showinfo("Importação concluída",f"{len(cleaned)} Flags importadas para o perfil local. Nada foi aplicado ao Roblox.")
+            self.flags=core.import_profile(path); core.save_profile(self.flags); self.populate_flags()
+            messagebox.showinfo("Importado","Perfil validado. Apenas Flags permitidas foram aceitas.")
         except Exception as e: messagebox.showerror("Falha ao importar",str(e))
 
     def export_flags(self):
-        p=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("JSON","*.json")],initialfile="SupercopaStrap_Flags.json")
-        if not p:return
-        try:
-            Path(p).write_text(json.dumps({"format":"SupercopaStrapFlags","version":1,"flags":self.flags},indent=2,ensure_ascii=False),encoding="utf-8")
-            messagebox.showinfo("Exportação concluída","Perfil JSON exportado. Este arquivo é um perfil editável; não é aplicado automaticamente ao Roblox.")
-        except Exception as e: messagebox.showerror("Erro",str(e))
+        path=filedialog.asksaveasfilename(defaultextension=".json",filetypes=[("JSON","*.json")],initialfile="SupercopaStrap_Flags.json")
+        if path:
+            try:core.export_profile(path,self.flags); messagebox.showinfo("Exportado","Perfil JSON salvo.")
+            except Exception as e:messagebox.showerror("Erro",str(e))
 
-    def load_profile(self):
+    def apply_flags(self):
         try:
-            d=json.loads(PROFILE_FILE.read_text(encoding="utf-8")); self.flags=d.get("flags",[])
-        except (OSError,ValueError,AttributeError): self.flags=[]
-    def save_profile(self):
-        PROFILE_FILE.write_text(json.dumps({"format":"SupercopaStrapFlags","version":1,"flags":self.flags},indent=2,ensure_ascii=False),encoding="utf-8")
+            target=core.apply_flags(self.flags)
+            messagebox.showinfo("Configuração aplicada",f"ClientAppSettings.json atualizado com backup.\n\n{target}\n\nReabra o Roblox para testar.")
+        except Exception as e:messagebox.showerror("Não foi possível aplicar",str(e))
+
+    def restore_backup(self):
+        try:
+            target=core.restore_latest_backup(); messagebox.showinfo("Backup restaurado",f"Configuração anterior restaurada:\n{target}")
+        except Exception as e:messagebox.showerror("Erro",str(e))
 
     def launch(self):
-        try: os.startfile(GAME_URL)
-        except Exception:
-            webbrowser.open("https://www.roblox.com/games/"+PLACE_ID+"/Realistic-Street-Soccer")
+        try:core.open_game()
+        except Exception as e:messagebox.showerror("Roblox",str(e))
 
     def performance_page(self):
-        self.heading("Desempenho","Diagnóstico básico do Windows e do processo Roblox.")
-        wrap=tk.Frame(self.body,bg=BG); wrap.pack(fill="x")
-        self.cpu=tk.StringVar(value="—"); self.ram=tk.StringVar(value="—"); self.game=tk.StringVar(value="Não detectado")
-        for title,var,desc,col in [("CPU",self.cpu,"Uso total do processador",PURPLE),("MEMÓRIA",self.ram,"Memória física em uso",CYAN),("ROBLOX",self.game,"Estado do processo",GREEN)]:
-            self.card(wrap,title,var.get(),desc,col).pack(side="left",fill="both",expand=True,padx=(0,12))
-        self.metrics=wrap
-        self.button(self.body,"Atualizar diagnóstico",self.update_metrics,True).pack(anchor="w",pady=18)
-        tk.Label(self.body,text="O SupercopaStrap não promete ganhos fixos de FPS. O resultado depende de CPU, GPU, temperatura, drivers, rede e do próprio jogo.",bg=BG,fg=MUTED,wraplength=800,justify="left").pack(anchor="w")
-        self.update_metrics()
-    def update_metrics(self):
-        if psutil is None:
-            messagebox.showwarning("Dependência ausente","Instale psutil com: py -m pip install psutil"); return
-        cpu=f"{psutil.cpu_percent(interval=0.3):.0f}%"; ram=f"{psutil.virtual_memory().percent:.0f}%"
-        found=any((p.info.get("name") or "").lower()=="robloxplayerbeta.exe" for p in psutil.process_iter(["name"]))
-        vals=[cpu,ram,"Em execução" if found else "Não detectado"]
-        for i,w in enumerate(self.metrics.winfo_children()):
-            inner=w.winfo_children()[-1]
-            # value is the second label inside the card
-            labels=[x for x in inner.winfo_children() if isinstance(x,tk.Label)]
-            if len(labels)>1: labels[1].configure(text=vals[i])
+        self.heading("Performance & Windows","Ajustes reversíveis do sistema. Ganhos dependem do hardware e do jogo.")
+        row=ctk.CTkFrame(self.body,fg_color="transparent"); row.pack(fill="x")
+        row.grid_columnconfigure((0,1),weight=1)
+        a=self.card(row,"PRIORIDADE DO ROBLOX","Acima do normal","Pode ajudar em alguns cenários; não aumenta FPS garantidamente.",PURPLE)
+        a.grid(row=0,column=0,sticky="ew",padx=(0,12))
+        b=self.card(row,"PLANO DE ENERGIA","Alto desempenho","Pode aumentar consumo e temperatura.",CYAN)
+        b.grid(row=0,column=1,sticky="ew")
+        p=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+        p.pack(fill="x",pady=20)
+        ctk.CTkLabel(p,text="AJUSTES OPCIONAIS",text_color=WHITE,font=ctk.CTkFont("Segoe UI",12,"bold")).pack(anchor="w",padx=20,pady=(18,12))
+        self.btn(p,"Prioridade acima do normal",lambda:self.run_action(core.set_roblox_priority,True),True,240).pack(anchor="w",padx=20,pady=5)
+        self.btn(p,"Restaurar prioridade normal",lambda:self.run_action(core.set_roblox_priority,False),width=240).pack(anchor="w",padx=20,pady=5)
+        self.btn(p,"Ativar Alto desempenho",lambda:self.run_action(core.power_plan,True),width=240).pack(anchor="w",padx=20,pady=5)
+        self.btn(p,"Restaurar plano anterior",lambda:self.run_action(core.power_plan,False),width=240).pack(anchor="w",padx=20,pady=(5,18))
+        ctk.CTkLabel(self.body,text="Dica: no Roblox, use Esc → Settings → Graphics Mode: Manual → Graphics Quality: 1 para reduzir a qualidade visual pelo controle oficial.",text_color=MUTED,wraplength=850,justify="left").pack(anchor="w")
 
-    def about_page(self):
-        self.heading("Sobre o SupercopaStrap","Uma ferramenta independente para organizar perfis e abrir seu jogo favorito.")
-        panel=tk.Frame(self.body,bg=PANEL,padx=22,pady=22); panel.pack(fill="x")
-        tk.Label(panel,text="SUPERCOPASTRAP  v0.2.0",bg=PANEL,fg=TEXT,font=("Segoe UI",17,"bold")).pack(anchor="w")
-        tk.Label(panel,text="Perfil inicial: Realistic Street Soccer • Place ID 14315258385",bg=PANEL,fg=CYAN).pack(anchor="w",pady=8)
-        tk.Label(panel,text="O editor mantém as Flags em um arquivo JSON local e permite importar/exportar perfis. Não injeta código, não altera memória do jogo, não remove texturas e não grava Fast Flags experimentais no diretório Roblox. Flags desconhecidas podem ser ignoradas pelo jogo ou causar comportamento inesperado se aplicadas por ferramentas externas.",bg=PANEL,fg=MUTED,wraplength=850,justify="left").pack(anchor="w",pady=8)
+    def run_action(self,fn,*args):
+        try:messagebox.showinfo("Concluído",fn(*args))
+        except Exception as e:messagebox.showerror("Ajuste não aplicado",str(e))
 
-    def close(self):
-        self.root.destroy()
+    def settings_page(self):
+        self.heading("Configurações & segurança","Informações sobre como o SupercopaStrap altera seu sistema.")
+        p=ctk.CTkFrame(self.body,fg_color=CARD,corner_radius=16,border_width=1,border_color=BORDER)
+        p.pack(fill="x")
+        ctk.CTkLabel(p,text="SOMENTE CONFIGURAÇÕES LOCAIS PERMITIDAS",text_color=GREEN,font=ctk.CTkFont("Segoe UI",11,"bold")).pack(anchor="w",padx=20,pady=(20,8))
+        ctk.CTkLabel(p,text="O aplicativo grava ClientAppSettings.json apenas com nomes presentes na allowlist publicada pelo Roblox. Faz backup antes de substituir o arquivo. Não injeta DLL, não altera memória, não remove texturas e não tenta contornar restrições. Flags não permitidas são rejeitadas.",text_color=MUTED,wraplength=850,justify="left").pack(anchor="w",padx=20,pady=(0,20))
+        self.btn(self.body,"ABRIR JOGO NO ROBLOX",self.launch,True,200).pack(anchor="w",pady=18)
 
 if __name__=="__main__":
-    root=tk.Tk(); App(root); root.mainloop()
+    app=SupercopaStrap(); app.mainloop()
