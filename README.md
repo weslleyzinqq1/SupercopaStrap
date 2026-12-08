@@ -1,33 +1,26 @@
-# SupercopaStrap v1.1.0
+# SupercopaStrap v1.2.0
 
-Launcher and performance control panel dedicated to Roblox **Realistic Street Soccer** (Place ID 14315258385).
+Launcher and performance control panel for Roblox Realistic Street Soccer (Place ID 14315258385).
 
 ## Features
-- Dark desktop UI with purple/cyan theme.
-- Launch the target Roblox experience.
-- Fast Flag editor with validation against Roblox's published local allowlist.
-- Ultra Low Graphics preset using only allowlisted settings; does not delete game assets or guarantee FPS gains.
+- Fast Flag editor validated against Roblox's published local allowlist.
+- Dedicated Roblox Texture Control page with Ultra Low preset.
 - ClientAppSettings.json backup and restore.
-- PC Turbo page with CPU, RAM, disk and process monitoring.
-- Shortcuts to native Windows Game Mode, startup apps, graphics preferences and Storage settings.
-- Optional High Performance power plan and temporary Roblox process priority, both reversible.
-- User TEMP cleanup only, with confirmation; locked files are skipped.
+- PC Turbo monitoring for CPU, RAM, disk and process count.
+- Reversible power plan and temporary Roblox priority controls.
+- User TEMP cleanup with confirmation.
+- Windows maintenance commands: ipconfig /flushdns, sfc /verifyonly, and DISM /Online /Cleanup-Image /StartComponentCleanup.
+- Shortcuts to Windows Game Mode, startup apps and graphics preferences.
 
 ## Safety
-No DLL injection, memory modification, executable patching, service disabling, registry hacks, or forced termination of background processes. Roblox restricts local Fast Flags to its allowlist; this app rejects names outside it. Roblox can change that list:
+No DLL injection, memory modification, Roblox asset deletion, executable patching, service disabling, registry hacks, or forced process termination. Commands are individually confirmed. DISM may require running the app as administrator and can take a long time.
+
+There is no supported local method to remove every texture from a Roblox experience. The Texture Control page only uses local quality settings; use Roblox in-game Graphics Mode Manual and Graphics Quality 1 for the lowest official setting. No third-party tool can guarantee a specific FPS gain or zero moderation risk.
+
+Roblox local Fast Flag allowlist announcement:
 https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569
 
-There is no supported safe way to remove every texture from a Roblox experience through this app. Ultra Low Graphics changes only allowlisted local quality options. Effects depend on the Roblox client and the experience. No third-party tool can guarantee zero moderation risk or a specific FPS gain.
-
-## Build
-Windows 10/11 and Python 3.10+.
-
-```powershell
-py -m pip install -r requirements.txt
-py supercopastrap.py
+Build with Python 3.10+, requirements.txt, and PyInstaller:
 py -m PyInstaller --noconfirm --clean --onefile --windowed --name SupercopaStrap --collect-all customtkinter --hidden-import=darkdetect supercopastrap.py
-```
 
-Executable: `dist/SupercopaStrap.exe`
-
-MIT License.
+Executable: dist/SupercopaStrap.exe

@@ -4,7 +4,7 @@ import json, os, re, shutil, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 PLACE_ID = "14315258385"
 GAME_NAME = "Realistic Street Soccer"
 GAME_URI = f"roblox://experiences/start?placeId={PLACE_ID}"
@@ -309,3 +309,31 @@ def open_windows_settings(page: str) -> str:
         raise StrapError("Página de configurações desconhecida.")
     os.startfile(targets[page])
     return "Configurações do Windows abertas."
+
+
+# ----------------------- v1.2.0 Windows maintenance commands -----------------------
+def run_maintenance(action: str) -> str:
+    """Run narrowly scoped Windows maintenance commands; never kill processes or disable services."""
+    if not IS_WINDOWS:
+        raise StrapError("Comandos de manutenção disponíveis somente no Windows.")
+    commands = {
+        "flush_dns": (["ipconfig", "/flushdns"], 60, "Cache DNS limpo. Isso não aumenta FPS."),
+        "sfc_verify": (["sfc", "/verifyonly"], 900, "Verificação SFC concluída."),
+        "dism_cleanup": (["DISM", "/Online", "/Cleanup-Image", "/StartComponentCleanup"], 1200,
+                         "Limpeza de componentes antigos concluída."),
+    }
+    if action not in commands:
+        raise StrapError("Ação de manutenção desconhecida.")
+    cmd, timeout, description = commands[action]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout, creationflags=0x08000000)
+    except subprocess.TimeoutExpired:
+        raise StrapError("O comando excedeu o limite de tempo. Verifique o Windows antes de tentar novamente.")
+    output=(result.stdout or "") + ("\n" + result.stderr if result.stderr else "")
+    output=output.strip()
+    if result.returncode != 0:
+        if result.returncode == 740:
+            raise StrapError("Este comando precisa de administrador. Feche o app e abra-o como administrador.")
+        raise StrapError(f"Comando terminou com código {result.returncode}.\n{output[-2500:]}")
+    return f"{description}\n\n{output[-2500:] or 'O Windows não retornou detalhes.'}"
